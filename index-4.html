@@ -1,0 +1,83 @@
+<!DOCTYPE html><html lang="id"><head>
+<base href="./"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0D47A1">
+<title>SBQ OS 2.3</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:Arial;margin:0;background:#eef2f7}header{background:#0D47A1;color:#fff;padding:16px;text-align:center}
+.wrap{max-width:760px;margin:auto;padding:16px}.card{background:#fff;border-radius:18px;padding:16px;margin-bottom:16px;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+button,input,select{width:100%;padding:14px;border-radius:12px;border:1px solid #ddd;font-size:18px}
+button{background:#22c55e;color:#fff;border:none;font-weight:bold}.row{display:flex;gap:8px}.row>*{flex:1}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.key{background:#1e293b;color:#fff;font-size:24px}
+#pinView{font-size:34px;text-align:center;letter-spacing:8px;background:#eef4ff;padding:12px;border-radius:12px}
+.item{background:#eef4ff;border-radius:12px;padding:12px;margin:8px 0}.hidden{display:none}
+.switch{position:relative;width:52px;height:28px;display:inline-block}.switch input{display:none}.slider{position:absolute;inset:0;background:#9ca3af;border-radius:20px}.slider:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.switch input:checked+.slider{background:#22c55e}.switch input:checked+.slider:before{transform:translateX(24px)}
+#overlay{position:fixed;inset:0;background:#0D47A1;color:#fff;display:none;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}#overlay h1{font-size:46px}#overlay h2{font-size:40px}
+</style></head><body>
+<header><h2>SBQ OS 2.3</h2><div id=jam></div></header>
+<div class=wrap>
+<div class=card><h3>📱 Absensi Hari Ini</h3><div id=pinView>----</div><div id=keys class=keypad></div><p id=msg></p></div>
+<div class=card><h3>Aktivitas</h3><div id=btnArea></div></div>
+<button id=adminOpen style="background:#2563EB">👨‍🏫 Panel Guru</button></div>
+<div id=overlay><h1>Bismillah</h1><h2 id=ovNama></h2><p id=ovInfo></p><button id=nextBtn>SELANJUTNYA</button></div>
+<div id=admin class=hidden style="position:fixed;inset:0;background:#0b1220;color:#fff;overflow:auto"><div class=wrap>
+<div id=login class=card><input id=pass type=password placeholder="Kode Guru"><button id=loginBtn>Masuk</button><button id=tutup style="background:#dc2626">Tutup</button></div>
+<div id=panel class="hidden">
+<div class=card><h3>Kelola Jadwal</h3><input id=jn placeholder="Nama tombol"><div class=row><div><small>Mulai</small><input id=jm type=time></div><div><small>Selesai</small><input id=js type=time></div></div><button id=saveJ>Simpan Jadwal</button><div id=jlist></div></div>
+<div class=card><h3>Kelola Murid</h3><div class=row><input id=sn placeholder=Nama><input id=sp placeholder="PIN 4 digit"></div><select id=sjk><option value=L>Laki-laki</option><option value=P>Perempuan</option></select><button id=saveS>Simpan Murid</button><div id=slist></div></div>
+</div></div></div>
+<script>
+const PASS='445566';const td=()=>new Date().toISOString().slice(0,10);
+let db=JSON.parse(localStorage.getItem('sbq23')||'null')||{d:td(),students:[{nama:'Aurel',pin:'1025',jk:'L',hadir:false},{nama:'Saiful',pin:'2148',jk:'L',hadir:false},{nama:'Riska',pin:'3301',jk:'P',hadir:false}],jadwal:[{nama:'Wudhu Duha',mulai:'08:30',selesai:'08:50',aktif:true},{nama:'Ngaji',mulai:'11:00',selesai:'12:00',aktif:true},{nama:'Wudhu Dzuhur',mulai:'13:50',selesai:'14:10',aktif:true}]};
+if(db.d!==td()){db.students.forEach(s=>s.hadir=false);db.d=td;}
+const save=()=>localStorage.setItem('sbq23',JSON.stringify(db));
+setInterval(()=>{jam.textContent=new Date().toLocaleString('id-ID');renderButtons();},1000);
+let pin='',mode='',groups=[],gi=0,queue=[],eJ=-1,eS=-1,currentWudhu='';let suaraSelesai=true;
+['1','2','3','4','5','6','7','8','9','⌫','0','✓'].forEach(v=>{let b=document.createElement('button');b.className='key';b.textContent=v;b.onpointerup=()=>{if(v==='⌫')pin=pin.slice(0,-1);else if(v==='✓')absen();else if(pin.length<4)pin+=v;pinView.textContent=(pin+'----').slice(0,4).replace(/./g,(c,i)=>i<pin.length?pin[i]:'-');};keys.appendChild(b);});
+function speak(n){
+suaraSelesai=false;
+nextBtn.disabled=true;
+nextBtn.style.opacity='0.5';
+
+speechSynthesis.cancel();
+speechSynthesis.speak(new SpeechSynthesisUtterance('Bismillah'));
+
+let selesai=1700;
+
+setTimeout(()=>{
+  speechSynthesis.speak(new SpeechSynthesisUtterance(n));
+
+  if(mode==='n'){
+    setTimeout(()=>speechSynthesis.speak(new SpeechSynthesisUtterance('Silakan ngaji')),900);
+    setTimeout(()=>speechSynthesis.speak(new SpeechSynthesisUtterance('Sisa '+queue.length+' siswa belum mengaji')),1800);
+    selesai=3600;
+  }else if(mode==='w'){
+    setTimeout(()=>speechSynthesis.speak(new SpeechSynthesisUtterance('Silakan wudhu')),900);
+    selesai=2700;
+  }
+
+  setTimeout(()=>{
+    suaraSelesai=true;
+    nextBtn.disabled=false;
+    nextBtn.style.opacity='1';
+  },selesai);
+
+},800);
+}
+function absen(){let s=db.students.find(x=>x.pin===pin);if(!s){msg.textContent='PIN salah';pin='';pinView.textContent='----';return;}if(s.hadir){msg.textContent='Sudah absen';pin='';pinView.textContent='----';return;}s.hadir=true;save();msg.textContent='Hadir: '+s.nama;pin='';pinView.textContent='----';speechSynthesis.speak(new SpeechSynthesisUtterance('Alhamdulillah '+s.nama+' hadir'));}
+const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};const grp=a=>{a=sh(a);let o=[];while(a.length){if(a.length===3){o.push(a.splice(0,3));break;}o.push(a.splice(0,2));}return o};
+function active(j){let n=new Date();let now=n.getHours()*60+n.getMinutes();let m=t=>{let p=t.split(':');return +p[0]*60+ +p[1]};return j.aktif&&now>=m(j.mulai)&&now<m(j.selesai)}
+function renderButtons(){btnArea.innerHTML='';let act=db.jadwal.filter(active);if(!act.length){btnArea.innerHTML='<p>Tidak ada aktivitas aktif.</p>';return;}act.forEach(j=>{let b=document.createElement('button');b.textContent=j.nama.toUpperCase()+' ('+j.mulai+'-'+j.selesai+')';b.style.margin='6px 0';b.style.background=j.nama.toLowerCase()==='wudhu'?'#2563EB':'#16A34A';b.onpointerup=()=>start(j.nama);btnArea.appendChild(b);})}
+function show(n,info){overlay.style.display='flex';ovNama.textContent=n;ovInfo.textContent=info;speak(n)}
+function start(n){if(n.toLowerCase().startsWith('wudhu')){mode='w';currentWudhu=n;groups=[];gi=0;let L=grp(db.students.filter(s=>s.hadir&&s.jk==='L').map(s=>s.nama)),P=grp(db.students.filter(s=>s.hadir&&s.jk==='P').map(s=>s.nama));let mx=Math.max(L.length,P.length);for(let i=0;i<mx;i++){if(L[i])groups.push({n:L[i].join(' dan '),i:'👦 Laki-laki'});if(P[i])groups.push({n:P[i].join(' dan '),i:'👧 Perempuan'})}nextW()}else if(n.toLowerCase()==='ngaji'){mode='n';queue=sh(db.students.filter(s=>s.hadir).map(s=>s.nama));nextN()}else{mode='o';show(n,'')}}
+function nextW(){if(gi>=groups.length){show('Semua selesai','Sisa 0 kelompok');nextBtn.textContent='TUTUP';return;}show(groups[gi].n,currentWudhu+' • '+groups[gi].i+' • Sisa '+(groups.length-gi-1)+' kelompok');nextBtn.textContent='SELANJUTNYA';gi++}
+function nextN(){if(!queue.length){show('Semua selesai','Sisa 0 siswa');nextBtn.textContent='TUTUP';return;}let n=queue.shift();show(n,'Sisa '+queue.length+' siswa');nextBtn.textContent='SELANJUTNYA'}
+nextBtn.onpointerup=()=>{if(!suaraSelesai)return;if(nextBtn.textContent==='TUTUP'){overlay.style.display='none';return;}mode==='w'?nextW():mode==='n'?nextN():overlay.style.display='none'};
+adminOpen.onpointerup=()=>admin.classList.remove('hidden');tutup.onpointerup=()=>admin.classList.add('hidden');loginBtn.onpointerup=()=>{if(pass.value!==PASS)return alert('Kode salah');login.classList.add('hidden');panel.classList.remove('hidden');rJ();rS();};
+function rJ(){jlist.innerHTML='';db.jadwal.forEach((j,i)=>{let d=document.createElement('div');d.className='item';d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><div><b>${j.nama}</b><br>${j.mulai} - ${j.selesai}</div><label class=switch><input type=checkbox ${j.aktif?'checked':''}><span class=slider></span></label></div><div class=row style="margin-top:8px"><button class=e>Edit</button><button class=h style="background:#dc2626">Hapus</button></div>`;let cb=d.querySelector('input');cb.onchange=()=>{j.aktif=cb.checked;save();renderButtons();rJ()};let b=d.querySelectorAll('button');b[0].onpointerup=()=>{jn.value=j.nama;jm.value=j.mulai;js.value=j.selesai;eJ=i};b[1].onpointerup=()=>{db.jadwal.splice(i,1);save();renderButtons();rJ()};jlist.appendChild(d)})}
+saveJ.onpointerup=()=>{if(!jn.value||!jm.value||!js.value)return;if(eJ>=0){db.jadwal[eJ]={nama:jn.value,mulai:jm.value,selesai:js.value,aktif:db.jadwal[eJ].aktif};eJ=-1}else db.jadwal.push({nama:jn.value,mulai:jm.value,selesai:js.value,aktif:true});jn.value='';jm.value='';js.value='';save();renderButtons();rJ()};
+function rS(){slist.innerHTML='';db.students.forEach((s,i)=>{let d=document.createElement('div');d.className='item';d.innerHTML=`<b>${s.nama}</b><br>${s.jk==='L'?'Laki-laki':'Perempuan'} • PIN ${s.pin}<div class=row style="margin-top:8px"><button class=e>Edit</button><button class=h style="background:#dc2626">Hapus</button></div>`;let b=d.querySelectorAll('button');b[0].onpointerup=()=>{sn.value=s.nama;sp.value=s.pin;sjk.value=s.jk;eS=i};b[1].onpointerup=()=>{db.students.splice(i,1);save();rS()};slist.appendChild(d)})}
+saveS.onpointerup=()=>{if(!sn.value||!/^\d{4}$/.test(sp.value))return alert('PIN harus 4 digit');let o={nama:sn.value,pin:sp.value,jk:sjk.value,hadir:false};if(eS>=0){o.hadir=db.students[eS].hadir;db.students[eS]=o;eS=-1}else db.students.push(o);sn.value='';sp.value='';save();rS()};
+save();renderButtons();
+</script></body></html>
